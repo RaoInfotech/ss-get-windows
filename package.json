@@ -4,7 +4,8 @@
   "description": "The Supersee Windows Browser History package provides a seamless integration of the get-windows and electron-browser-history libraries, allowing developers to track the currently active window and fetch browser history with ease.",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "test-accuracy": "node test-accuracy.js"
   },
   "repository": {
     "type": "git",

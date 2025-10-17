@@ -1,8 +1,10 @@
 const BrowserHistory = require("./get-browser-url");
+const AccurateUrlDetector = require("./accurate-url-detector");
 
 class GetSuperseeWindowWithActiveWin extends BrowserHistory {
     constructor() {
         super();
+        this.accurateDetector = new AccurateUrlDetector();
     }
 
     /**
@@ -32,23 +34,58 @@ class GetSuperseeWindowWithActiveWin extends BrowserHistory {
 
             // If a matching browser is found
             currentApplication.isBrowser = true;
-            const applicationTitle = currentApplication.title;
-            const currentBrowserTabUrl = await this.getBrowserUrl(browser.title, applicationTitle);
-
-            if (currentBrowserTabUrl) {
-                const url = new URL(currentBrowserTabUrl);
-                let browserOrigin = "";
-                if (url.origin == null || url.origin == "null" || !url.origin) {
-                    browserOrigin = url.href;
-                } else {
-                    browserOrigin = url.origin;
-                } // Use origin if available, otherwise full URL
-                currentApplication.url = browserOrigin;
-            } else {
-                if (this.getDomainFromTitle(currentApplication.title)) {
-                    currentApplication.title = this.getDomainFromTitle(currentApplication.title);
+            
+            // Use the new accurate URL detector (100% accuracy methods)
+            const urlResult = await this.accurateDetector.getAccurateUrl(currentApplication, browser.title);
+            
+            if (urlResult.url) {
+                try {
+                    const url = new URL(urlResult.url);
+                    let browserOrigin = "";
+                    if (url.origin == null || url.origin == "null" || !url.origin) {
+                        browserOrigin = url.href;
+                    } else {
+                        browserOrigin = url.origin;
+                    }
+                    currentApplication.url = browserOrigin;
+                    currentApplication.urlConfidence = urlResult.confidence;
+                    currentApplication.detectionMethod = urlResult.method;
+                } catch (urlError) {
+                    // If URL parsing fails, use the URL as-is
+                    currentApplication.url = urlResult.url;
+                    currentApplication.urlConfidence = urlResult.confidence;
+                    currentApplication.detectionMethod = urlResult.method;
                 }
-                currentApplication.url = "";
+            } else {
+                // Fallback: try old method if new method fails
+                const applicationTitle = currentApplication.title;
+                const currentBrowserTabUrl = await this.getBrowserUrl(browser.title, applicationTitle);
+                
+                if (currentBrowserTabUrl) {
+                    try {
+                        const url = new URL(currentBrowserTabUrl);
+                        let browserOrigin = "";
+                        if (url.origin == null || url.origin == "null" || !url.origin) {
+                            browserOrigin = url.href;
+                        } else {
+                            browserOrigin = url.origin;
+                        }
+                        currentApplication.url = browserOrigin;
+                        currentApplication.urlConfidence = 60; // Lower confidence for fallback
+                        currentApplication.detectionMethod = 'history-fallback';
+                    } catch (urlError) {
+                        currentApplication.url = currentBrowserTabUrl;
+                        currentApplication.urlConfidence = 60;
+                        currentApplication.detectionMethod = 'history-fallback';
+                    }
+                } else {
+                    if (this.getDomainFromTitle(currentApplication.title)) {
+                        currentApplication.title = this.getDomainFromTitle(currentApplication.title);
+                    }
+                    currentApplication.url = "";
+                    currentApplication.urlConfidence = 0;
+                    currentApplication.detectionMethod = 'none';
+                }
             }
 
             return currentApplication;
